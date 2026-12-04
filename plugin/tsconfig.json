@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "module": "None",
+    "strict": true,
+    "skipLibCheck": true,
+    "typeRoots": ["../node_modules/@types", "../node_modules/@figma"]
+  },
+  "include": ["code.ts"]
+}
