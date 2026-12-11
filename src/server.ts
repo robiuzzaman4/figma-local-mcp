@@ -161,6 +161,7 @@ function startHttpBridge() {
   });
 
   httpServer.listen(PORT);
+  return httpServer;
 }
 
 function callFigma<T = unknown>(
@@ -350,10 +351,47 @@ server.tool(
 );
 
 async function main() {
-  startHttpBridge();
+  const httpServer = startHttpBridge();
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("[figma-local-mcp] MCP server running on stdio");
+
+  let isShuttingDown = false;
+  const shutdown = (reason: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.error(`[figma-local-mcp] Shutting down (${reason})...`);
+
+    if (waitingPoll) {
+      clearTimeout(waitingPoll.timer);
+      try {
+        sendJson(waitingPoll.res, 200, { idle: true });
+      } catch {
+        // Ignore errors if socket is already closed
+      }
+      waitingPoll = null;
+    }
+
+    for (const [id, req] of pending) {
+      clearTimeout(req.timer);
+      req.reject(new Error("Server shutting down"));
+      pending.delete(id);
+    }
+
+    const forceExit = setTimeout(() => process.exit(0), 1000);
+    forceExit.unref();
+
+    httpServer.closeAllConnections?.();
+    httpServer.close(() => {
+      clearTimeout(forceExit);
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.stdin.on("end", () => shutdown("stdin end"));
+  process.stdin.on("close", () => shutdown("stdin close"));
 }
 
 main().catch((err) => {
