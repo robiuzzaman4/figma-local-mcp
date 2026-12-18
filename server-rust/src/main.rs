@@ -225,6 +225,13 @@ async fn handle_result(
     json_with_cors(StatusCode::OK, json!({ "received": true }))
 }
 
+async fn handle_disconnect(State(state): State<Arc<BridgeState>>) -> Response {
+    *state.last_seen_ms.lock().await = 0;
+    *state.active_pollers.lock().await = 0;
+    state.queue.lock().await.clear();
+    json_with_cors(StatusCode::OK, json!({ "disconnected": true }))
+}
+
 async fn handle_fallback(method: Method) -> Response {
     if method == Method::OPTIONS {
         return (StatusCode::NO_CONTENT, cors_headers()).into_response();
@@ -831,6 +838,7 @@ async fn main() {
         .route("/health", get(handle_health))
         .route("/poll", get(handle_poll))
         .route("/result", post(handle_result))
+        .route("/disconnect", post(handle_disconnect))
         .fallback(handle_fallback)
         .with_state(Arc::clone(&state));
 

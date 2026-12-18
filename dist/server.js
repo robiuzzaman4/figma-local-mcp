@@ -117,6 +117,12 @@ function startHttpBridge() {
             }
             return;
         }
+        if (req.method === "POST" && url === "/disconnect") {
+            lastSeenAt = 0;
+            commandQueue.length = 0;
+            sendJson(res, 200, { disconnected: true });
+            return;
+        }
         sendJson(res, 404, { error: "Not found" });
     });
     httpServer.on("listening", () => {

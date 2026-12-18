@@ -361,6 +361,7 @@
         }
         portLabel.textContent = "localhost:3055";
         setStatus("disconnected", "Disconnected");
+        fetch(`${BASE_URL}/disconnect`, { method: "POST" }).catch(() => {});
       } else {
         setStatus("connecting", "Connecting...");
         pollLoop();
