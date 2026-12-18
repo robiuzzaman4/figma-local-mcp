@@ -33,12 +33,12 @@ It automatically:
 Press `Ctrl+C` to close the standalone preview before connecting your MCP client.
 
 ### 3. Connect your MCP client
-Add `figma-local` to your MCP client configuration (e.g., Antigravity, Claude Desktop, or Cursor):
+Add `figma-local-mcp` to your MCP client configuration (e.g., Antigravity, Claude Desktop, or Cursor):
 
 ```json
 {
   "mcpServers": {
-    "figma-local": {
+    "figma-local-mcp": {
       "command": "C:/path/to/figmalocalmcp.exe"
     }
   }

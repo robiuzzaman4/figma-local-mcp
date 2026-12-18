@@ -887,7 +887,7 @@ fn print_mcp_config() {
     println!("  {}", "MCP Client Config:".bold().bright_white());
     println!("  {}", "{".bright_black());
     println!("    {}", "\"mcpServers\": {".bright_black());
-    println!("      {}", "\"figma-local\": {".bright_black());
+    println!("      {}", "\"figma-local-mcp\": {".bright_black());
     println!(
         "        {}: {}",
         "\"command\"".bright_blue(),
