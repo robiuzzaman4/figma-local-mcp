@@ -1,148 +1,278 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        padding: 12px;
-        font-family: Inter, system-ui, -apple-system, sans-serif;
-        font-size: 12px;
-        color: #0d1321;
-        background: #ffffff;
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .status {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-weight: 600;
-      }
-      .dot {
-        width: 8px;
-        height: 8px;
-        border-radius: 999px;
-        background: #e5484d;
-      }
-      .dot.connected {
-        background: #1fa45e;
-      }
-      .hint {
-        margin: 8px 0 10px;
-        color: #6b7486;
-        line-height: 1.4;
-      }
-      button {
-        width: 100%;
-        height: 28px;
-        border: 1px solid #e7e9ee;
-        border-radius: 6px;
-        background: #f9fafb;
-        color: #0d1321;
-        font-size: 12px;
-        font-weight: 500;
-        cursor: pointer;
-      }
-      button:hover {
-        background: #f2f4f7;
-      }
-    </style>
-  </head>
-  <body>
-    <div class="row">
-      <div class="status">
-        <span id="dot" class="dot"></span>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Google+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Google Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12px;
+      color: #111827;
+      background: #f8fafc;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      height: 100%;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+      transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .badge.connected {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+
+    .badge.connecting {
+      background: #fffbeb;
+      color: #b45309;
+      border-color: #fde68a;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #ef4444;
+      flex-shrink: 0;
+    }
+
+    .badge.connected .dot {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+
+    .badge.connecting .dot {
+      background: #f59e0b;
+    }
+
+    .port {
+      font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 500;
+      color: #64748b;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 3px 7px;
+    }
+
+    .hint {
+      margin: 0;
+      font-size: 11.5px;
+      color: #64748b;
+      line-height: 1.45;
+    }
+
+    button {
+      width: 100%;
+      height: 32px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    button.btn-disconnect:hover {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #b91c1c;
+    }
+
+    button.btn-connect {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+
+    button.btn-connect:hover {
+      background: #1e293b;
+      border-color: #1e293b;
+    }
+
+    button:active {
+      transform: scale(0.99);
+    }
+
+    .credit {
+      margin: 0;
+      text-align: center;
+      font-size: 10.5px;
+      color: #94a3b8;
+    }
+
+    .credit a {
+      color: #64748b;
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .credit a:hover {
+      color: #0f172a;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <div class="header">
+      <div id="badge" class="badge connecting">
+        <span class="dot"></span>
         <span id="label">Connecting...</span>
       </div>
-      <span style="color: #6b7486">:3055</span>
+      <span class="port">localhost:3055</span>
     </div>
+
     <p class="hint">
-      Keep this window open while Antigravity reads your Figma selection.
+      Keep this window open while your MCP client reads Figma.
     </p>
-    <button id="reconnect" type="button">Reconnect</button>
 
-    <script>
-      const BASE_URL = "http://localhost:3055";
-      const dot = document.getElementById("dot");
-      const label = document.getElementById("label");
-      const reconnectBtn = document.getElementById("reconnect");
+    <button id="action" class="btn-disconnect" type="button">Disconnect</button>
+    <p class="credit">
+      Built with love by
+      <a href="https://github.com/robiuzzaman4" target="_blank" rel="noopener noreferrer">@robiuzzaman4</a>
+    </p>
+  </div>
 
-      let activeController = null;
-      let running = false;
+  <script>
+    const BASE_URL = "http://localhost:3055";
+    const badge = document.getElementById("badge");
+    const label = document.getElementById("label");
+    const actionBtn = document.getElementById("action");
 
-      function setStatus(connected, text) {
-        dot.className = connected ? "dot connected" : "dot";
-        label.textContent = text;
+    let activeController = null;
+    let running = false;
+    let currentState = "connecting";
+
+    function setStatus(state, text) {
+      currentState = state;
+      badge.className = `badge ${state}`;
+      label.textContent = text;
+      if (state === "connected" || state === "connecting") {
+        actionBtn.textContent = "Disconnect";
+        actionBtn.className = "btn-disconnect";
+      } else {
+        actionBtn.textContent = "Connect";
+        actionBtn.className = "btn-connect";
       }
+    }
 
-      async function pollLoop() {
-        if (running) return;
-        running = true;
+    async function pollLoop() {
+      if (running) return;
+      running = true;
 
-        while (running) {
-          activeController = new AbortController();
-          try {
-            const healthRes = await fetch(`${BASE_URL}/health`, {
-              signal: activeController.signal,
-            });
-            if (!healthRes.ok) {
-              throw new Error(`HTTP ${healthRes.status}`);
-            }
-            setStatus(true, "Connected");
-
-            const res = await fetch(`${BASE_URL}/poll`, {
-              signal: activeController.signal,
-            });
-            if (!res.ok) {
-              throw new Error(`HTTP ${res.status}`);
-            }
-            const data = await res.json();
-            if (data && data.command) {
-              parent.postMessage({ pluginMessage: data.command }, "*");
-            }
-          } catch (err) {
-            if (err && err.name === "AbortError") {
-              continue;
-            }
-            setStatus(false, "Disconnected");
-            await new Promise((r) => setTimeout(r, 2000));
-          }
-        }
-      }
-
-      window.onmessage = async (event) => {
-        const pluginMessage = event.data && event.data.pluginMessage;
-        if (!pluginMessage) return;
+      while (running) {
+        activeController = new AbortController();
         try {
-          await fetch(`${BASE_URL}/result`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(pluginMessage),
+          const healthRes = await fetch(`${BASE_URL}/health`, {
+            signal: activeController.signal,
           });
-        } catch (err) {
-          console.error("Failed to post plugin result", err);
-        }
-      };
+          if (!healthRes.ok) {
+            throw new Error(`HTTP ${healthRes.status}`);
+          }
+          setStatus("connected", "Connected");
 
-      reconnectBtn.addEventListener("click", () => {
-        setStatus(false, "Connecting...");
+          const res = await fetch(`${BASE_URL}/poll`, {
+            signal: activeController.signal,
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          if (data && data.command) {
+            parent.postMessage({ pluginMessage: data.command }, "*");
+          }
+        } catch (err) {
+          if (!running) {
+            break;
+          }
+          if (err && err.name === "AbortError") {
+            continue;
+          }
+          setStatus("disconnected", "Disconnected");
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    }
+
+    window.onmessage = async (event) => {
+      const pluginMessage = event.data && event.data.pluginMessage;
+      if (!pluginMessage) return;
+      try {
+        await fetch(`${BASE_URL}/result`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pluginMessage),
+        });
+      } catch (err) {
+        console.error("Failed to post plugin result", err);
+      }
+    };
+
+    actionBtn.addEventListener("click", () => {
+      if (currentState === "connected" || currentState === "connecting") {
+        running = false;
         if (activeController) {
           activeController.abort();
         }
-        if (!running) {
-          pollLoop();
-        }
-      });
+        setStatus("disconnected", "Disconnected");
+      } else {
+        setStatus("connecting", "Connecting...");
+        pollLoop();
+      }
+    });
 
-      pollLoop();
-    </script>
-  </body>
+    pollLoop();
+  </script>
+</body>
+
 </html>

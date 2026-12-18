@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 240, height: 128 });
+figma.showUI(__html__, { width: 260, height: 168 });
 
 function rgbToHex(c: RGB, opacity = 1): string {
   const r = Math.round(c.r * 255)
