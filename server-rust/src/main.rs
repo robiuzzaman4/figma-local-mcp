@@ -28,6 +28,10 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(25);
 const CONNECTED_TTL_MS: u128 = 35_000;
 
+const PLUGIN_MANIFEST: &str = include_str!("../../plugin/manifest.json");
+const PLUGIN_CODE_JS: &str = include_str!("../../plugin/code.js");
+const PLUGIN_UI_HTML: &str = include_str!("../../plugin/ui.html");
+
 #[derive(Debug, Clone, Serialize)]
 struct BridgeCommand {
     id: String,
@@ -599,6 +603,11 @@ fn print_help(port: u16) {
     );
     println!(
         "    {}    {}",
+        "figma-local-mcp extract".bright_cyan(),
+        "Extract Figma plugin files next to the .exe".bright_black()
+    );
+    println!(
+        "    {}    {}",
         "figma-local-mcp --stdio".bright_cyan(),
         "Force MCP stdio mode".bright_black()
     );
@@ -643,8 +652,49 @@ async fn check_existing_bridge(port: u16) -> Option<String> {
     Some(runtime.to_string())
 }
 
+fn extract_plugin() -> Result<String, String> {
+    let base_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
+    let plugin_dir = base_dir.join("plugin");
+    std::fs::create_dir_all(&plugin_dir)
+        .map_err(|e| format!("Failed to create {}: {e}", plugin_dir.display()))?;
+
+    std::fs::write(plugin_dir.join("manifest.json"), PLUGIN_MANIFEST)
+        .map_err(|e| format!("Failed to write manifest.json: {e}"))?;
+    std::fs::write(plugin_dir.join("code.js"), PLUGIN_CODE_JS)
+        .map_err(|e| format!("Failed to write code.js: {e}"))?;
+    std::fs::write(plugin_dir.join("ui.html"), PLUGIN_UI_HTML)
+        .map_err(|e| format!("Failed to write ui.html: {e}"))?;
+
+    let manifest_path = plugin_dir.join("manifest.json");
+    Ok(manifest_path.display().to_string().replace('\\', "/"))
+}
+
+fn print_plugin_path() {
+    match extract_plugin() {
+        Ok(manifest_path) => {
+            println!(
+                "  {}  {}",
+                "Plugin     ".bright_black(),
+                manifest_path.bright_magenta()
+            );
+        }
+        Err(err) => {
+            println!(
+                "  {}  {}",
+                "Plugin     ".bright_black(),
+                err.bright_red()
+            );
+        }
+    }
+}
+
 async fn run_interactive(port: u16, state: Arc<BridgeState>, app: Router) {
     print_banner(port);
+    print_plugin_path();
 
     if let Some(runtime) = check_existing_bridge(port).await {
         println!(
@@ -748,6 +798,12 @@ async fn main() {
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_help(port);
+        return;
+    }
+    if args.iter().any(|a| a == "extract") {
+        print_banner(port);
+        print_plugin_path();
+        println!();
         return;
     }
     if args.iter().any(|a| a == "status") {
