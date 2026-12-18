@@ -977,6 +977,25 @@ async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, app:
     print_banner(port);
     print_plugin_path();
 
+    if let Err(err) = ensure_valid_license(api_url).await {
+        println!(
+            "  {}  {} {}",
+            "License    ".bright_black(),
+            "○ Not active".bright_yellow().bold(),
+            format!("— {err}").bright_black()
+        );
+        println!(
+            "\n  {} Press {} to login in browser (or {} to skip)...",
+            "→".bright_cyan(),
+            "Enter".bright_white().bold(),
+            "Ctrl+C".bright_black()
+        );
+        let mut input = String::new();
+        if BufReader::new(tokio::io::stdin()).read_line(&mut input).await.is_ok() {
+            cmd_login(api_url).await;
+        }
+    }
+
     match ensure_valid_license(api_url).await {
         Ok(lic) => {
             println!(
