@@ -244,7 +244,10 @@ async fn verify_with_server(
     Ok(parsed)
 }
 
-async fn ensure_valid_license(api_url: &str) -> Result<LicenseFile, String> {
+async fn ensure_valid_license_with_refresh(
+    api_url: &str,
+    force_refresh: bool,
+) -> Result<LicenseFile, String> {
     let Some(mut cached) = load_license_file() else {
         return Err(format!(
             "Not authenticated. Run `figmalocalmcp.exe login` (or sign up at {api_url}) to start your 7-day free trial."
@@ -252,7 +255,7 @@ async fn ensure_valid_license(api_url: &str) -> Result<LicenseFile, String> {
     };
 
     let now = now_secs();
-    if now.saturating_sub(cached.last_verified_secs) < CACHE_TTL_SECS {
+    if !force_refresh && now.saturating_sub(cached.last_verified_secs) < CACHE_TTL_SECS {
         return Ok(cached);
     }
 
@@ -275,6 +278,10 @@ async fn ensure_valid_license(api_url: &str) -> Result<LicenseFile, String> {
             }
         }
     }
+}
+
+async fn ensure_valid_license(api_url: &str) -> Result<LicenseFile, String> {
+    ensure_valid_license_with_refresh(api_url, false).await
 }
 
 fn open_browser(url: &str) {
@@ -1002,7 +1009,7 @@ async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, app:
     print_banner(port);
     print_plugin_path();
 
-    if let Err(err) = ensure_valid_license(api_url).await {
+    if let Err(err) = ensure_valid_license_with_refresh(api_url, true).await {
         println!(
             "  {}  {} {}",
             "License    ".bright_black(),
