@@ -29,7 +29,7 @@ const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(25);
 const CONNECTED_TTL_MS: u128 = 35_000;
 
 const DEFAULT_API_URL: &str = "https://figmalocalmcp.vercel.app";
-const CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+const CACHE_TTL_SECS: u64 = 60 * 60;
 const OFFLINE_GRACE_SECS: u64 = 72 * 60 * 60;
 
 const PLUGIN_MANIFEST: &str = include_str!("../plugin/manifest.json");
@@ -360,18 +360,24 @@ async fn cmd_login(api_url: &str) {
             let first_line = req.lines().next().unwrap_or("");
             if let Some(path) = first_line.split_whitespace().nth(1) {
                 if let Some(query) = path.split('?').nth(1) {
+                    let mut found_key: Option<String> = None;
+                    let mut found_plan: Option<String> = None;
                     for pair in query.split('&') {
                         if let Some(val) = pair.strip_prefix("key=") {
-                            let decoded = val.replace("%20", " ");
-                            let html = "<!doctype html><html><body style='font-family:system-ui;padding:40px;text-align:center'><h2>Authorized!</h2><p>You can close this tab and return to Figma Local MCP.</p></body></html>";
-                            let resp = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                                html.len(),
-                                html
-                            );
-                            let _ = stream.write_all(resp.as_bytes()).await;
-                            return Some(decoded);
+                            found_key = Some(val.replace("%20", " "));
+                        } else if let Some(val) = pair.strip_prefix("plan=") {
+                            found_plan = Some(val.to_string());
                         }
+                    }
+                    if let Some(key) = found_key {
+                        let html = "<!doctype html><html><body style='font-family:system-ui;padding:40px;text-align:center'><h2>Authorized!</h2><p>You can close this tab and return to Figma Local MCP.</p></body></html>";
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            html.len(),
+                            html
+                        );
+                        let _ = stream.write_all(resp.as_bytes()).await;
+                        return Some((key, found_plan));
                     }
                 }
             }
@@ -383,7 +389,23 @@ async fn cmd_login(api_url: &str) {
     .await;
 
     match result {
-        Ok(Some(key)) => cmd_auth(api_url, &key).await,
+        Ok(Some((key, Some(plan)))) if key.starts_with("flm_") => {
+            let file = LicenseFile {
+                license_key: key,
+                plan: plan.clone(),
+                expires_at: None,
+                last_verified_secs: now_secs(),
+            };
+            match save_license_file(&file) {
+                Ok(()) => println!(
+                    "\n  {} Authenticated! Plan: {}\n",
+                    "●".bright_green(),
+                    plan.bright_cyan().bold()
+                ),
+                Err(err) => eprintln!("  {} {err}", "✖".bright_red()),
+            }
+        }
+        Ok(Some((key, _))) => cmd_auth(api_url, &key).await,
         _ => eprintln!(
             "  {} Login timed out. You can also run `figmalocalmcp.exe auth <KEY>`.\n",
             "✖".bright_red()
