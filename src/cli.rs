@@ -26,7 +26,7 @@ pub fn print_banner(port: u16) {
     println!(
         "  {} {} {}",
         "⚡".bright_yellow(),
-        "Figma Local MCP".bold().bright_white(),
+        "FigMCP".bold().bright_white(),
         "v0.1.0".bright_cyan()
     );
     println!(

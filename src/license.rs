@@ -13,7 +13,7 @@ use tokio::{
 
 use crate::cli::print_banner;
 
-const DEFAULT_API_URL: &str = "https://figmalocalmcp.vercel.app";
+const DEFAULT_API_URL: &str = "https://figmcp.xyz";
 const CACHE_TTL_SECS: u64 = 60 * 60;
 const OFFLINE_GRACE_SECS: u64 = 72 * 60 * 60;
 
@@ -259,7 +259,7 @@ pub async fn cmd_login(api_url: &str) {
                         }
                     }
                     if let Some(key) = found_key {
-                        let html = "<!doctype html><html><body style='font-family:system-ui;padding:40px;text-align:center'><h2>Authorized!</h2><p>You can close this tab and return to Figma Local MCP.</p></body></html>";
+                        let html = "<!doctype html><html><body style='font-family:system-ui;padding:40px;text-align:center'><h2>Authorized!</h2><p>You can close this tab and return to FigMCP.</p></body></html>";
                         let resp = format!(
                             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                             html.len(),
