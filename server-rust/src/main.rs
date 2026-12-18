@@ -1,5 +1,6 @@
 use std::{
     collections::{HashMap, VecDeque},
+    io::IsTerminal,
     path::Path,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -13,10 +14,11 @@ use axum::{
     Json, Router,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use colored::Colorize;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     sync::{oneshot, Mutex, Notify},
     time::timeout,
 };
@@ -532,13 +534,241 @@ async fn handle_rpc_request(state: &BridgeState, req: Value) -> Option<Value> {
     Some(response)
 }
 
+fn enable_colors() {
+    #[cfg(windows)]
+    {
+        let _ = colored::control::set_virtual_terminal(true);
+    }
+}
+
+fn print_banner(port: u16) {
+    let line = "──────────────────────────────────────────────────".bright_black();
+    println!();
+    println!(
+        "  {} {} {}",
+        "⚡".bright_yellow(),
+        "Figma Local MCP".bold().bright_white(),
+        "v0.1.0 · rust".bright_cyan()
+    );
+    println!(
+        "  {}",
+        "Local bridge for Figma Desktop · by @robiuzzaman4".bright_black()
+    );
+    println!("  {line}");
+    println!(
+        "  {}  {}",
+        "Bridge URL ".bright_black(),
+        format!("http://localhost:{port}").bright_cyan().bold()
+    );
+}
+
+fn print_mcp_config() {
+    let exe_path = std::env::current_exe()
+        .map(|p| p.display().to_string().replace('\\', "/"))
+        .unwrap_or_else(|_| "C:/path/to/figma-local-mcp.exe".to_string());
+
+    println!();
+    println!("  {}", "MCP Client Config:".bold().bright_white());
+    println!("  {}", "{".bright_black());
+    println!("    {}", "\"mcpServers\": {".bright_black());
+    println!("      {}", "\"figma-local\": {".bright_black());
+    println!(
+        "        {}: {}",
+        "\"command\"".bright_blue(),
+        format!("\"{exe_path}\"").bright_green()
+    );
+    println!("      {}", "}".bright_black());
+    println!("    {}", "}".bright_black());
+    println!("  {}", "}".bright_black());
+    println!();
+}
+
+fn print_help(port: u16) {
+    print_banner(port);
+    println!();
+    println!("  {}", "Usage:".bold().bright_white());
+    println!(
+        "    {}            {}",
+        "figma-local-mcp".bright_cyan(),
+        "Run interactive CLI (or stdio when piped)".bright_black()
+    );
+    println!(
+        "    {}     {}",
+        "figma-local-mcp status".bright_cyan(),
+        "Check if the bridge is running on localhost".bright_black()
+    );
+    println!(
+        "    {}    {}",
+        "figma-local-mcp --stdio".bright_cyan(),
+        "Force MCP stdio mode".bright_black()
+    );
+    println!(
+        "    {}  {}",
+        "figma-local-mcp --version".bright_cyan(),
+        "Show version".bright_black()
+    );
+    println!();
+    println!("  {}", "Tools:".bold().bright_white());
+    for (name, desc) in [
+        ("ping_figma", "Check Figma Desktop plugin connection"),
+        ("get_selection", "Read selected node(s) in Figma"),
+        ("get_node", "Read a specific node by ID"),
+        ("export_node", "Export a node as SVG or PNG"),
+        ("get_variables_and_styles", "Read local variables & styles"),
+    ] {
+        println!("    {}  {}", format!("{name:<26}").bright_green(), desc.bright_black());
+    }
+    println!();
+}
+
+async fn check_existing_bridge(port: u16) -> Option<String> {
+    let addr = format!("127.0.0.1:{port}");
+    let mut stream = timeout(Duration::from_millis(600), tokio::net::TcpStream::connect(&addr))
+        .await
+        .ok()?
+        .ok()?;
+
+    let req = format!("GET /health HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(req.as_bytes()).await.ok()?;
+
+    let mut buf = Vec::new();
+    let _ = timeout(Duration::from_millis(600), stream.read_to_end(&mut buf)).await;
+    let text = String::from_utf8_lossy(&buf);
+    let body = text.split("\r\n\r\n").nth(1)?;
+    let parsed: Value = serde_json::from_str(body.trim()).ok()?;
+    let runtime = parsed
+        .get("runtime")
+        .and_then(|v| v.as_str())
+        .unwrap_or("unknown");
+    Some(runtime.to_string())
+}
+
+async fn run_interactive(port: u16, state: Arc<BridgeState>, app: Router) {
+    print_banner(port);
+
+    if let Some(runtime) = check_existing_bridge(port).await {
+        println!(
+            "  {}  {} {}",
+            "Status     ".bright_black(),
+            "● Active".bright_green().bold(),
+            format!("(already running: {runtime})").bright_black()
+        );
+        print_mcp_config();
+        println!(
+            "  {}",
+            "Press Enter to exit...".bright_black()
+        );
+        let mut line = String::new();
+        let _ = BufReader::new(tokio::io::stdin()).read_line(&mut line).await;
+        return;
+    }
+
+    let addr = format!("127.0.0.1:{port}");
+    match tokio::net::TcpListener::bind(&addr).await {
+        Ok(listener) => {
+            println!(
+                "  {}  {}",
+                "Status     ".bright_black(),
+                "● Listening (standalone preview)".bright_green().bold()
+            );
+            print_mcp_config();
+            println!(
+                "  {} Open Figma Desktop → Plugins > Development > Figma Local MCP",
+                "Tip:".bright_yellow().bold()
+            );
+            println!(
+                "  {} Press {} to stop.\n",
+                "   ".bright_black(),
+                "Ctrl+C".bright_white().bold()
+            );
+
+            tokio::spawn(async move {
+                if let Err(err) = axum::serve(listener, app).await {
+                    eprintln!("  {} HTTP bridge error: {err}", "✖".bright_red());
+                }
+            });
+
+            let mut was_connected = false;
+            loop {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {
+                        println!("\n  {} Shutting down...", "👋".bright_yellow());
+                        break;
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(500)) => {
+                        let connected = state.is_connected().await;
+                        if connected != was_connected {
+                            was_connected = connected;
+                            if connected {
+                                println!(
+                                    "  {} {}",
+                                    "●".bright_green(),
+                                    "Figma Desktop plugin connected".bright_green().bold()
+                                );
+                            } else {
+                                println!(
+                                    "  {} {}",
+                                    "○".bright_yellow(),
+                                    "Waiting for Figma Desktop plugin...".bright_yellow()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Err(err) => {
+            println!(
+                "  {}  {} {}",
+                "Status     ".bright_black(),
+                "✖ Port busy".bright_red().bold(),
+                format!("({err})").bright_black()
+            );
+            print_mcp_config();
+            println!("  {}", "Press Enter to exit...".bright_black());
+            let mut line = String::new();
+            let _ = BufReader::new(tokio::io::stdin()).read_line(&mut line).await;
+        }
+    }
+}
+
 #[tokio::main]
 async fn main() {
+    enable_colors();
+
     let port: u16 = std::env::var("FIGMA_BRIDGE_PORT")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(3055);
 
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--version" || a == "-v") {
+        println!("figma-local-mcp 0.1.0 (rust)");
+        return;
+    }
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_help(port);
+        return;
+    }
+    if args.iter().any(|a| a == "status") {
+        print_banner(port);
+        match check_existing_bridge(port).await {
+            Some(runtime) => println!(
+                "  {}  {} {}\n",
+                "Status     ".bright_black(),
+                "● Online".bright_green().bold(),
+                format!("(runtime: {runtime})").bright_black()
+            ),
+            None => println!(
+                "  {}  {}\n",
+                "Status     ".bright_black(),
+                "○ Offline".bright_red().bold()
+            ),
+        }
+        return;
+    }
+
+    let force_stdio = args.iter().any(|a| a == "--stdio");
     let state = Arc::new(BridgeState::new(port));
 
     let app = Router::new()
@@ -547,6 +777,11 @@ async fn main() {
         .route("/result", post(handle_result))
         .fallback(handle_fallback)
         .with_state(Arc::clone(&state));
+
+    if !force_stdio && std::io::stdin().is_terminal() {
+        run_interactive(port, state, app).await;
+        return;
+    }
 
     let addr = format!("127.0.0.1:{port}");
     match tokio::net::TcpListener::bind(&addr).await {
