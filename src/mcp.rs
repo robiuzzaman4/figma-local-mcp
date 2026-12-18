@@ -268,7 +268,7 @@ pub async fn handle_rpc_request(state: &BridgeState, api_url: &str, req: Value) 
                         "tools": {}
                     },
                     "serverInfo": {
-                        "name": "figmalocalmcp",
+                        "name": "figmcp",
                         "version": "0.1.0"
                     }
                 }

@@ -1,5 +1,5 @@
 [package]
-name = "figmalocalmcp"
+name = "figmcp"
 version = "0.1.0"
 edition = "2021"
 description = "Local MCP server and HTTP bridge for Figma Desktop"

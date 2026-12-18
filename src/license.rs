@@ -132,7 +132,7 @@ pub async fn ensure_valid_license_with_refresh(
 ) -> Result<LicenseFile, String> {
     let Some(mut cached) = load_license_file() else {
         return Err(format!(
-            "Not authenticated. Run `figmalocalmcp.exe login` (or sign up at {api_url}) to start your 7-day free trial."
+            "Not authenticated. Run `figmcp.exe login` (or sign up at {api_url}) to start your 7-day free trial."
         ));
     };
 
@@ -155,7 +155,7 @@ pub async fn ensure_valid_license_with_refresh(
                 Ok(cached)
             } else {
                 Err(format!(
-                    "Unable to verify license ({err}). Connect to the internet and run `figmalocalmcp.exe status`."
+                    "Unable to verify license ({err}). Connect to the internet and run `figmcp.exe status`."
                 ))
             }
         }
@@ -299,7 +299,7 @@ pub async fn cmd_login(api_url: &str) {
         }
         Ok(Some((key, _))) => cmd_auth(api_url, &key).await,
         _ => eprintln!(
-            "  {} Login timed out. You can also run `figmalocalmcp.exe auth <KEY>`.\n",
+            "  {} Login timed out. You can also run `figmcp.exe auth <KEY>`.\n",
             "✖".bright_red()
         ),
     }

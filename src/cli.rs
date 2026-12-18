@@ -44,13 +44,13 @@ pub fn print_banner(port: u16) {
 pub fn print_mcp_config() {
     let exe_path = std::env::current_exe()
         .map(|p| p.display().to_string().replace('\\', "/"))
-        .unwrap_or_else(|_| "C:/path/to/figmalocalmcp.exe".to_string());
+        .unwrap_or_else(|_| "C:/path/to/figmcp.exe".to_string());
 
     println!();
     println!("  {}", "MCP Client Config:".bold().bright_white());
     println!("  {}", "{".bright_black());
     println!("    {}", "\"mcpServers\": {".bright_black());
-    println!("      {}", "\"figma-local-mcp\": {".bright_black());
+    println!("      {}", "\"figmcp\": {".bright_black());
     println!(
         "        {}: {}",
         "\"command\"".bright_blue(),
@@ -68,42 +68,42 @@ pub fn print_help(port: u16) {
     println!("  {}", "Usage:".bold().bright_white());
     println!(
         "    {}              {}",
-        "figmalocalmcp".bright_cyan(),
+        "figmcp".bright_cyan(),
         "Run interactive CLI (or stdio when piped)".bright_black()
     );
     println!(
         "    {}        {}",
-        "figmalocalmcp login".bright_cyan(),
+        "figmcp login".bright_cyan(),
         "Authenticate in browser (starts 7-day trial)".bright_black()
     );
     println!(
         "    {}   {}",
-        "figmalocalmcp auth <KEY>".bright_cyan(),
+        "figmcp auth <KEY>".bright_cyan(),
         "Save a license key directly".bright_black()
     );
     println!(
         "    {}       {}",
-        "figmalocalmcp logout".bright_cyan(),
+        "figmcp logout".bright_cyan(),
         "Remove saved license".bright_black()
     );
     println!(
         "    {}       {}",
-        "figmalocalmcp status".bright_cyan(),
+        "figmcp status".bright_cyan(),
         "Check if the bridge is running on localhost".bright_black()
     );
     println!(
         "    {}      {}",
-        "figmalocalmcp extract".bright_cyan(),
+        "figmcp extract".bright_cyan(),
         "Extract Figma plugin files next to the .exe".bright_black()
     );
     println!(
         "    {}      {}",
-        "figmalocalmcp --stdio".bright_cyan(),
+        "figmcp --stdio".bright_cyan(),
         "Force MCP stdio mode".bright_black()
     );
     println!(
         "    {}    {}",
-        "figmalocalmcp --version".bright_cyan(),
+        "figmcp --version".bright_cyan(),
         "Show version".bright_black()
     );
     println!();

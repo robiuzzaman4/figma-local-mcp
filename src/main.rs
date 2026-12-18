@@ -21,7 +21,7 @@ async fn main() {
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-v") {
-        println!("figmalocalmcp 0.1.0");
+        println!("figmcp 0.1.0");
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -36,7 +36,7 @@ async fn main() {
         if let Some(key) = args.get(1) {
             license::cmd_auth(&api_url, key).await;
         } else {
-            eprintln!("Usage: figmalocalmcp auth <LICENSE_KEY>");
+            eprintln!("Usage: figmcp auth <LICENSE_KEY>");
         }
         return;
     }
@@ -80,19 +80,19 @@ async fn main() {
     let addr = format!("127.0.0.1:{port}");
     match tokio::net::TcpListener::bind(&addr).await {
         Ok(listener) => {
-            eprintln!("[figmalocalmcp] HTTP bridge listening on http://localhost:{port}");
+            eprintln!("[figmcp] HTTP bridge listening on http://localhost:{port}");
             tokio::spawn(async move {
                 if let Err(err) = axum::serve(listener, app).await {
-                    eprintln!("[figmalocalmcp] HTTP bridge error: {err}");
+                    eprintln!("[figmcp] HTTP bridge error: {err}");
                 }
             });
         }
         Err(err) => {
-            eprintln!("[figmalocalmcp] Failed to bind http://{addr}: {err}");
+            eprintln!("[figmcp] Failed to bind http://{addr}: {err}");
         }
     }
 
-    eprintln!("[figmalocalmcp] MCP server running on stdio");
+    eprintln!("[figmcp] MCP server running on stdio");
 
     let stdin = tokio::io::stdin();
     let mut lines = BufReader::new(stdin).lines();
@@ -119,5 +119,5 @@ async fn main() {
         }
     }
 
-    eprintln!("[figmalocalmcp] Shutting down (stdin closed)...");
+    eprintln!("[figmcp] Shutting down (stdin closed)...");
 }
