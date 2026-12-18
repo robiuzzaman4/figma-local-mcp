@@ -130,7 +130,7 @@ function startHttpBridge() {
 }
 function callFigma(command, params = {}) {
     if (!isPluginConnected()) {
-        return Promise.reject(new Error("Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > Antigravity Local Bridge."));
+        return Promise.reject(new Error("Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > Figma Local MCP."));
     }
     const id = randomUUID();
     return new Promise((resolve, reject) => {

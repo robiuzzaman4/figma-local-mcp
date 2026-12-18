@@ -171,7 +171,7 @@ function callFigma<T = unknown>(
   if (!isPluginConnected()) {
     return Promise.reject(
       new Error(
-        "Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > Antigravity Local Bridge.",
+        "Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > Figma Local MCP.",
       ),
     );
   }

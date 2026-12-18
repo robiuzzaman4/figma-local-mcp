@@ -1,6 +1,6 @@
 {
-  "name": "Antigravity Local Bridge",
-  "id": "antigravity-figma-local-bridge",
+  "name": "Figma Local MCP",
+  "id": "figma-local-mcp",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
