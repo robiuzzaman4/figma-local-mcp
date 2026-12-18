@@ -224,7 +224,7 @@
         <span id="label">Connecting...</span>
       </div>
       <div class="header-actions">
-        <span id="port" class="port">localhost:3055</span>
+        <span class="port">localhost:3055</span>
         <button id="toggle-size" class="icon-btn" type="button" title="Minimize" aria-label="Minimize window">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 10l4-4 4 4" />
@@ -251,7 +251,6 @@
     const container = document.getElementById("container");
     const badge = document.getElementById("badge");
     const label = document.getElementById("label");
-    const portLabel = document.getElementById("port");
     const actionBtn = document.getElementById("action");
     const toggleSizeBtn = document.getElementById("toggle-size");
 
@@ -310,9 +309,6 @@
           if (!healthRes.ok) {
             throw new Error(`HTTP ${healthRes.status}`);
           }
-          const healthData = await healthRes.json().catch(() => null);
-          const runtime = healthData && healthData.runtime;
-          portLabel.textContent = runtime ? `${runtime} :3055` : "localhost:3055";
           setStatus("connected", "Connected");
 
           const res = await fetch(`${BASE_URL}/poll`, {
@@ -332,7 +328,6 @@
           if (err && err.name === "AbortError") {
             continue;
           }
-          portLabel.textContent = "localhost:3055";
           setStatus("disconnected", "Disconnected");
           await new Promise((r) => setTimeout(r, 2000));
         }
@@ -359,7 +354,6 @@
         if (activeController) {
           activeController.abort();
         }
-        portLabel.textContent = "localhost:3055";
         setStatus("disconnected", "Disconnected");
         fetch(`${BASE_URL}/disconnect`, { method: "POST" }).catch(() => {});
       } else {

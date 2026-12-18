@@ -28,9 +28,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(25);
 const CONNECTED_TTL_MS: u128 = 35_000;
 
-const PLUGIN_MANIFEST: &str = include_str!("../../plugin/manifest.json");
-const PLUGIN_CODE_JS: &str = include_str!("../../plugin/code.js");
-const PLUGIN_UI_HTML: &str = include_str!("../../plugin/ui.html");
+const PLUGIN_MANIFEST: &str = include_str!("../plugin/manifest.json");
+const PLUGIN_CODE_JS: &str = include_str!("../plugin/code.js");
+const PLUGIN_UI_HTML: &str = include_str!("../plugin/ui.html");
 
 #[derive(Debug, Clone, Serialize)]
 struct BridgeCommand {
@@ -154,7 +154,7 @@ fn json_with_cors(status: StatusCode, body: Value) -> Response {
 
 async fn handle_health(State(state): State<Arc<BridgeState>>) -> Response {
     state.touch().await;
-    json_with_cors(StatusCode::OK, json!({ "ok": true, "runtime": "rust" }))
+    json_with_cors(StatusCode::OK, json!({ "ok": true }))
 }
 
 struct PollerGuard(Arc<BridgeState>);
@@ -341,7 +341,6 @@ async fn handle_tool_call(state: &BridgeState, name: &str, args: &Value) -> Resu
             let payload = json!({
                 "connected": connected,
                 "bridgeUrl": format!("http://localhost:{}", state.port),
-                "runtime": "rust",
             });
             Ok(json!({
                 "content": [{
@@ -559,7 +558,7 @@ fn print_banner(port: u16) {
         "  {} {} {}",
         "⚡".bright_yellow(),
         "Figma Local MCP".bold().bright_white(),
-        "v0.1.0 · rust".bright_cyan()
+        "v0.1.0".bright_cyan()
     );
     println!(
         "  {}",
@@ -637,26 +636,23 @@ fn print_help(port: u16) {
     println!();
 }
 
-async fn check_existing_bridge(port: u16) -> Option<String> {
+async fn check_existing_bridge(port: u16) -> bool {
     let addr = format!("127.0.0.1:{port}");
-    let mut stream = timeout(Duration::from_millis(600), tokio::net::TcpStream::connect(&addr))
-        .await
-        .ok()?
-        .ok()?;
+    let Ok(Ok(mut stream)) =
+        timeout(Duration::from_millis(600), tokio::net::TcpStream::connect(&addr)).await
+    else {
+        return false;
+    };
 
     let req = format!("GET /health HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n");
-    stream.write_all(req.as_bytes()).await.ok()?;
+    if stream.write_all(req.as_bytes()).await.is_err() {
+        return false;
+    }
 
     let mut buf = Vec::new();
     let _ = timeout(Duration::from_millis(600), stream.read_to_end(&mut buf)).await;
     let text = String::from_utf8_lossy(&buf);
-    let body = text.split("\r\n\r\n").nth(1)?;
-    let parsed: Value = serde_json::from_str(body.trim()).ok()?;
-    let runtime = parsed
-        .get("runtime")
-        .and_then(|v| v.as_str())
-        .unwrap_or("unknown");
-    Some(runtime.to_string())
+    text.contains("\"ok\"")
 }
 
 fn extract_plugin() -> Result<String, String> {
@@ -703,12 +699,12 @@ async fn run_interactive(port: u16, state: Arc<BridgeState>, app: Router) {
     print_banner(port);
     print_plugin_path();
 
-    if let Some(runtime) = check_existing_bridge(port).await {
+    if check_existing_bridge(port).await {
         println!(
             "  {}  {} {}",
             "Status     ".bright_black(),
             "● Active".bright_green().bold(),
-            format!("(already running: {runtime})").bright_black()
+            "(bridge already running)".bright_black()
         );
         print_mcp_config();
         println!(
@@ -800,7 +796,7 @@ async fn main() {
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-v") {
-        println!("figma-local-mcp 0.1.0 (rust)");
+        println!("figma-local-mcp 0.1.0");
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -815,18 +811,18 @@ async fn main() {
     }
     if args.iter().any(|a| a == "status") {
         print_banner(port);
-        match check_existing_bridge(port).await {
-            Some(runtime) => println!(
-                "  {}  {} {}\n",
+        if check_existing_bridge(port).await {
+            println!(
+                "  {}  {}\n",
                 "Status     ".bright_black(),
-                "● Online".bright_green().bold(),
-                format!("(runtime: {runtime})").bright_black()
-            ),
-            None => println!(
+                "● Online".bright_green().bold()
+            );
+        } else {
+            println!(
                 "  {}  {}\n",
                 "Status     ".bright_black(),
                 "○ Offline".bright_red().bold()
-            ),
+            );
         }
         return;
     }

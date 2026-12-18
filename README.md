@@ -1,86 +1,49 @@
 # Figma Local MCP
 
-A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Figma Desktop plugin bridge. It lets AI coding assistants (such as Antigravity, Claude Desktop, Cursor, or any stdio MCP client) read your live Figma selection, inspect nodes, export SVG/PNG assets, and read local variables and styles—without needing Figma's cloud REST API or personal access tokens.
+A fast, standalone [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Figma Desktop plugin bridge written in Rust. It lets AI coding assistants (such as Antigravity, Claude Desktop, Cursor, or any stdio MCP client) read your live Figma selection, inspect nodes, export SVG/PNG assets, and read local variables and styles—without needing Figma's cloud REST API or personal access tokens.
 
 ## How It Works
 
-1. Your MCP client launches `dist/server.js` over **stdio**.
+1. Your MCP client launches `figma-local-mcp.exe` over **stdio**.
 2. The server starts a local HTTP bridge on `http://localhost:3055`.
 3. The **Figma Local MCP** plugin running inside **Figma Desktop** long-polls `http://localhost:3055` and executes read/export commands against your open Figma document.
 
 ---
 
-## Prerequisites
+## Quick Setup (Windows `.exe`)
 
-- **Node.js** (v20+ recommended)
-- **pnpm** (or **npm**)
-- **Figma Desktop** app (required for importing local development plugins)
+### 1. Download `figma-local-mcp.exe`
+Download `figma-local-mcp.exe` from **GitHub Releases** (or the **Actions** tab workflow artifact).
 
----
+### 2. Extract the Figma plugin & get your MCP config
+Double-click `figma-local-mcp.exe` (if Windows SmartScreen prompts, click **More info → Run anyway**).
 
-## Step-by-Step Setup
+It automatically:
+- Extracts `plugin/manifest.json`, `plugin/code.js`, and `plugin/ui.html` next to the `.exe`.
+- Prints the exact `plugin/manifest.json` path and your ready-to-copy MCP client JSON config.
 
-### 1. Clone and install dependencies
-
-```bash
-git clone <your-repo-url>
-cd figma-local-mcp
-pnpm install
-```
-
-*(If you use npm instead of pnpm, run `npm install`.)*
-
-### 2. Build the server and plugin
-
-```bash
-pnpm run build
-```
-
-This compiles:
-- `src/server.ts` → `dist/server.js` (the MCP server)
-- `plugin/code.ts` → `plugin/code.js` (the Figma plugin)
+Press `Ctrl+C` to close the standalone preview before connecting your MCP client.
 
 ### 3. Connect your MCP client
-
-Add the server to your MCP client configuration (e.g., Antigravity, Claude Desktop, or Cursor) using the **absolute path** to `dist/server.js`:
-
-```json
-{
-  "mcpServers": {
-    "figma-local": {
-      "command": "node",
-      "args": ["/absolute/path/to/figma-local-mcp/dist/server.js"]
-    }
-  }
-}
-```
-
-On Windows, use either forward slashes or escaped backslashes:
+Add `figma-local` to your MCP client configuration (e.g., Antigravity, Claude Desktop, or Cursor):
 
 ```json
 {
   "mcpServers": {
     "figma-local": {
-      "command": "node",
-      "args": ["C:/path/to/figma-local-mcp/dist/server.js"]
+      "command": "C:/path/to/figma-local-mcp.exe"
     }
   }
 }
 ```
 
-Restart or reload your MCP client so it starts the `figma-local` server.
+Restart or reload your MCP client so it starts `figma-local-mcp.exe`.
 
-### 4. Import the plugin into Figma Desktop
-
+### 4. Import & run the plugin in Figma Desktop
 1. Open **Figma Desktop** and open any design file.
-2. In the menu, go to **Plugins > Development > Import plugin from manifest...**
-3. Select `plugin/manifest.json` from this repository.
-
-### 5. Run the plugin and verify the connection
-
-1. In Figma Desktop, run **Plugins > Development > Figma Local MCP**.
-2. A small status window will open showing **Connected** (on `:3055`). **Keep this window open** while your AI assistant is reading from Figma.
-3. In your MCP client, test the connection by asking the assistant to run `ping_figma` or read your current Figma selection.
+2. Go to **Plugins > Development > Import plugin from manifest...** and select the extracted `plugin/manifest.json`.
+3. Run **Plugins > Development > Figma Local MCP**.
+4. Keep the compact plugin window open (you can minimize it with the `⌃` button) while your AI assistant reads from Figma.
 
 ---
 
@@ -98,6 +61,6 @@ Restart or reload your MCP client so it starts the `figma-local` server.
 
 ## Troubleshooting
 
-- **Plugin says "Disconnected":** Make sure your MCP client has started the `figma-local` server, then click **Reconnect** in the plugin window.
+- **Plugin says "Disconnected":** Make sure your MCP client has started `figma-local-mcp.exe`, then click **Connect** in the plugin window.
 - **"Figma Desktop plugin is not connected":** Ensure the **Figma Local MCP** plugin window is open in Figma Desktop and shows **Connected**.
-- **Port `3055` already in use:** The server defaults to port `3055` (overridable via `FIGMA_BRIDGE_PORT`), and the plugin expects `http://localhost:3055` in `plugin/ui.html` and `plugin/manifest.json`. If you change the port, update it in all three places and rebuild.
+- **Check bridge status:** Run `figma-local-mcp.exe status` in a terminal to see if `:3055` is online.
