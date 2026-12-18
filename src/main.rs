@@ -377,6 +377,9 @@ async fn cmd_login(api_url: &str) {
                             html
                         );
                         let _ = stream.write_all(resp.as_bytes()).await;
+                        let _ = stream.flush().await;
+                        let _ = stream.shutdown().await;
+                        tokio::time::sleep(Duration::from_millis(150)).await;
                         return Some((key, found_plan));
                     }
                 }
