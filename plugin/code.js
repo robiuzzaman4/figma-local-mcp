@@ -1,5 +1,5 @@
 "use strict";
-figma.showUI(__html__, { width: 260, height: 168 });
+figma.showUI(__html__, { width: 268, height: 168 });
 function rgbToHex(c, opacity = 1) {
     const r = Math.round(c.r * 255)
         .toString(16)
@@ -134,9 +134,46 @@ function serializeNode(node, depth) {
     }
     return base;
 }
+let resizeTimer;
+let currentHeight = 168;
+function animateResize(targetWidth, targetHeight) {
+    if (resizeTimer) {
+        clearTimeout(resizeTimer);
+        resizeTimer = undefined;
+    }
+    const startHeight = currentHeight;
+    const delta = targetHeight - startHeight;
+    if (delta === 0) {
+        figma.ui.resize(targetWidth, targetHeight);
+        return;
+    }
+    const steps = 6;
+    const stepMs = 12;
+    let step = 0;
+    const tick = () => {
+        step += 1;
+        const t = step / steps;
+        // Cubic ease-out
+        const eased = 1 - Math.pow(1 - t, 3);
+        currentHeight = Math.round(startHeight + delta * eased);
+        figma.ui.resize(targetWidth, currentHeight);
+        if (step < steps) {
+            resizeTimer = setTimeout(tick, stepMs);
+        }
+        else {
+            currentHeight = targetHeight;
+            resizeTimer = undefined;
+        }
+    };
+    tick();
+}
 figma.ui.onmessage = async (msg) => {
     var _a, _b, _c;
-    if (!msg || !msg.id || !msg.command)
+    if (msg && "type" in msg && msg.type === "resize") {
+        animateResize(msg.width, msg.height);
+        return;
+    }
+    if (!msg || !("id" in msg) || !msg.id || !msg.command)
         return;
     try {
         const params = (_a = msg.params) !== null && _a !== void 0 ? _a : {};

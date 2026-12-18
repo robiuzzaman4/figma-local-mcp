@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 260, height: 168 });
+figma.showUI(__html__, { width: 268, height: 168 });
 
 function rgbToHex(c: RGB, opacity = 1): string {
   const r = Math.round(c.r * 255)
@@ -143,8 +143,57 @@ interface BridgeRequest {
   params?: Record<string, unknown>;
 }
 
-figma.ui.onmessage = async (msg: BridgeRequest) => {
-  if (!msg || !msg.id || !msg.command) return;
+interface ResizeMessage {
+  type: "resize";
+  width: number;
+  height: number;
+}
+
+let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+let currentHeight = 168;
+
+function animateResize(targetWidth: number, targetHeight: number) {
+  if (resizeTimer) {
+    clearTimeout(resizeTimer);
+    resizeTimer = undefined;
+  }
+
+  const startHeight = currentHeight;
+  const delta = targetHeight - startHeight;
+  if (delta === 0) {
+    figma.ui.resize(targetWidth, targetHeight);
+    return;
+  }
+
+  const steps = 6;
+  const stepMs = 12;
+  let step = 0;
+
+  const tick = () => {
+    step += 1;
+    const t = step / steps;
+    // Cubic ease-out
+    const eased = 1 - Math.pow(1 - t, 3);
+    currentHeight = Math.round(startHeight + delta * eased);
+    figma.ui.resize(targetWidth, currentHeight);
+
+    if (step < steps) {
+      resizeTimer = setTimeout(tick, stepMs);
+    } else {
+      currentHeight = targetHeight;
+      resizeTimer = undefined;
+    }
+  };
+
+  tick();
+}
+
+figma.ui.onmessage = async (msg: BridgeRequest | ResizeMessage) => {
+  if (msg && "type" in msg && msg.type === "resize") {
+    animateResize(msg.width, msg.height);
+    return;
+  }
+  if (!msg || !("id" in msg) || !msg.id || !msg.command) return;
 
   try {
     const params = msg.params ?? {};

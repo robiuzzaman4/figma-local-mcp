@@ -29,10 +29,10 @@
 
     .container {
       height: 100%;
-      padding: 14px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
-      justify-content: space-between;
+      justify-content: flex-start;
       gap: 10px;
     }
 
@@ -41,17 +41,70 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: #64748b;
+      box-shadow: none;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .icon-btn:hover {
+      background: #e2e8f0;
+      color: #0f172a;
+    }
+
+    .container.minimized .icon-btn svg {
+      transform: rotate(180deg);
+    }
+
+    .icon-btn svg {
+      transition: transform 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .collapsible {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.09s ease, transform 0.1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .container.minimized .collapsible {
+      opacity: 0;
+      transform: translateY(-4px);
+      pointer-events: none;
     }
 
     .badge {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 4px 10px;
+      gap: 6px;
+      padding: 4px 9px;
       border-radius: 999px;
       font-size: 11.5px;
       font-weight: 600;
       letter-spacing: -0.01em;
+      white-space: nowrap;
       background: #fef2f2;
       color: #b91c1c;
       border: 1px solid #fecaca;
@@ -89,13 +142,14 @@
 
     .port {
       font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 500;
       color: #64748b;
       background: #ffffff;
       border: 1px solid #e2e8f0;
       border-radius: 6px;
-      padding: 3px 7px;
+      padding: 3px 6px;
+      white-space: nowrap;
     }
 
     .hint {
@@ -163,35 +217,71 @@
 </head>
 
 <body>
-  <div class="container">
+  <div id="container" class="container">
     <div class="header">
       <div id="badge" class="badge connecting">
         <span class="dot"></span>
         <span id="label">Connecting...</span>
       </div>
-      <span class="port">localhost:3055</span>
+      <div class="header-actions">
+        <span class="port">localhost:3055</span>
+        <button id="toggle-size" class="icon-btn" type="button" title="Minimize" aria-label="Minimize window">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 10l4-4 4 4" />
+          </svg>
+        </button>
+      </div>
     </div>
 
-    <p class="hint">
-      Keep this window open while your MCP client reads Figma.
-    </p>
+    <div class="collapsible">
+      <p class="hint">
+        Keep this window open while your MCP client reads Figma.
+      </p>
 
-    <button id="action" class="btn-disconnect" type="button">Disconnect</button>
-    <p class="credit">
-      Built with love by
-      <a href="https://github.com/robiuzzaman4" target="_blank" rel="noopener noreferrer">@robiuzzaman4</a>
-    </p>
+      <button id="action" class="btn-disconnect" type="button">Disconnect</button>
+      <p class="credit">
+        Built with love by
+        <a href="https://github.com/robiuzzaman4" target="_blank" rel="noopener noreferrer">@robiuzzaman4</a>
+      </p>
+    </div>
   </div>
 
   <script>
     const BASE_URL = "http://localhost:3055";
+    const container = document.getElementById("container");
     const badge = document.getElementById("badge");
     const label = document.getElementById("label");
     const actionBtn = document.getElementById("action");
+    const toggleSizeBtn = document.getElementById("toggle-size");
 
     let activeController = null;
     let running = false;
     let currentState = "connecting";
+    let minimized = false;
+
+    toggleSizeBtn.addEventListener("click", () => {
+      minimized = !minimized;
+
+      if (minimized) {
+        container.classList.add("minimized");
+        toggleSizeBtn.title = "Expand";
+        toggleSizeBtn.setAttribute("aria-label", "Expand window");
+        parent.postMessage(
+          { pluginMessage: { type: "resize", width: 268, height: 50 } },
+          "*",
+        );
+      } else {
+        parent.postMessage(
+          { pluginMessage: { type: "resize", width: 268, height: 168 } },
+          "*",
+        );
+        toggleSizeBtn.title = "Minimize";
+        toggleSizeBtn.setAttribute("aria-label", "Minimize window");
+        requestAnimationFrame(() => {
+          container.classList.remove("minimized");
+        });
+      }
+    });
 
     function setStatus(state, text) {
       currentState = state;
