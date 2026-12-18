@@ -65,7 +65,9 @@ jobs:
             target/x86_64-apple-darwin/release/figmcp \
             -output figmcp-macos
 
-      - name: Upload release asset
+      - name: Upload release asset to figmcp-releases
         uses: softprops/action-gh-release@v2
         with:
+          repository: robiuzzaman4/figmcp-releases
+          token: ${{ secrets.RELEASE_REPO_TOKEN }}
           files: ${{ matrix.artifact }}
