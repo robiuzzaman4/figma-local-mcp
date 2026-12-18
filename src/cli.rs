@@ -6,7 +6,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::{
     bridge::{check_existing_bridge, BridgeState},
-    license::{cmd_login, ensure_valid_license_with_refresh},
+    license::{cmd_auth, cmd_login, cmd_logout, ensure_valid_license_with_refresh},
 };
 
 const PLUGIN_MANIFEST: &str = include_str!("../plugin/manifest.json");
@@ -219,8 +219,17 @@ pub async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, 
                 "Tip:".bright_yellow().bold()
             );
             println!(
+                "  {} Commands: {} | {} | {} | {} | {}",
+                "Cmds:".bright_black(),
+                "login".bright_cyan(),
+                "auth <KEY>".bright_cyan(),
+                "logout".bright_cyan(),
+                "status".bright_cyan(),
+                "exit".bright_cyan()
+            );
+            println!(
                 "  {} Press {} to stop.\n",
-                "   ".bright_black(),
+                "    ".bright_black(),
                 "Ctrl+C".bright_white().bold()
             );
 
@@ -230,12 +239,43 @@ pub async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, 
                 }
             });
 
+            let mut stdin_lines = BufReader::new(tokio::io::stdin()).lines();
             let mut was_connected = false;
             loop {
                 tokio::select! {
                     _ = tokio::signal::ctrl_c() => {
                         println!("\n  {} Shutting down...", "👋".bright_yellow());
                         break;
+                    }
+                    line = stdin_lines.next_line() => {
+                        match line {
+                            Ok(Some(raw)) => {
+                                let trimmed = raw.trim();
+                                if trimmed.is_empty() {
+                                    continue;
+                                }
+                                let mut parts = trimmed.splitn(2, char::is_whitespace);
+                                let cmd = parts.next().unwrap_or("");
+                                let arg = parts.next().unwrap_or("").trim();
+                                match cmd {
+                                    "login" => cmd_login(api_url).await,
+                                    "auth" if !arg.is_empty() => cmd_auth(api_url, arg).await,
+                                    "auth" => println!("  Usage: auth <LICENSE_KEY>"),
+                                    "logout" => cmd_logout(),
+                                    "status" => {
+                                        let connected = state.is_connected().await;
+                                        println!(
+                                            "  {} Bridge: {}",
+                                            "●".bright_cyan(),
+                                            if connected { "Connected".bright_green() } else { "Waiting for plugin".bright_yellow() }
+                                        );
+                                    }
+                                    "exit" | "quit" => break,
+                                    _ => println!("  Unknown command. Try: login, auth <KEY>, logout, status, exit"),
+                                }
+                            }
+                            _ => break,
+                        }
                     }
                     _ = tokio::time::sleep(Duration::from_millis(500)) => {
                         let connected = state.is_connected().await;
