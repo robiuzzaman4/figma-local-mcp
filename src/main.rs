@@ -1,7 +1,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     io::IsTerminal,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -28,9 +28,36 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const LONG_POLL_TIMEOUT: Duration = Duration::from_secs(25);
 const CONNECTED_TTL_MS: u128 = 35_000;
 
+const DEFAULT_API_URL: &str = "https://figmalocalmcp.vercel.app";
+const CACHE_TTL_SECS: u64 = 24 * 60 * 60;
+const OFFLINE_GRACE_SECS: u64 = 72 * 60 * 60;
+
 const PLUGIN_MANIFEST: &str = include_str!("../plugin/manifest.json");
 const PLUGIN_CODE_JS: &str = include_str!("../plugin/code.js");
 const PLUGIN_UI_HTML: &str = include_str!("../plugin/ui.html");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LicenseFile {
+    license_key: String,
+    plan: String,
+    expires_at: Option<String>,
+    last_verified_secs: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VerifyResponse {
+    valid: bool,
+    plan: Option<String>,
+    expires_at: Option<String>,
+    reason: Option<String>,
+    upgrade_url: Option<String>,
+}
+
+enum VerifyError {
+    Transient(String),
+    Rejected(String),
+}
 
 #[derive(Debug, Clone, Serialize)]
 struct BridgeCommand {
@@ -129,6 +156,247 @@ fn now_ms() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0)
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn api_base_url() -> String {
+    std::env::var("FIGMA_MCP_API_URL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_API_URL.to_string())
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn license_file_path() -> PathBuf {
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."));
+    home.join(".figmalocalmcp").join("license.json")
+}
+
+fn load_license_file() -> Option<LicenseFile> {
+    let path = license_file_path();
+    let raw = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_license_file(file: &LicenseFile) -> Result<(), String> {
+    let path = license_file_path();
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create {}: {e}", parent.display()))?;
+    }
+    let body = serde_json::to_string_pretty(file)
+        .map_err(|e| format!("Failed to serialize license: {e}"))?;
+    std::fs::write(&path, body)
+        .map_err(|e| format!("Failed to write {}: {e}", path.display()))
+}
+
+async fn verify_with_server(
+    api_url: &str,
+    license_key: &str,
+) -> Result<VerifyResponse, VerifyError> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| VerifyError::Transient(format!("HTTP client error: {e}")))?;
+
+    let url = format!("{api_url}/api/license/verify");
+    let resp = client
+        .post(&url)
+        .json(&json!({ "licenseKey": license_key }))
+        .send()
+        .await
+        .map_err(|e| VerifyError::Transient(format!("Network error: {e}")))?;
+
+    let status = resp.status();
+    if status.is_server_error() {
+        return Err(VerifyError::Transient(format!("Server returned {status}")));
+    }
+
+    let parsed = resp
+        .json::<VerifyResponse>()
+        .await
+        .map_err(|e| VerifyError::Transient(format!("Invalid server response: {e}")))?;
+
+    if !parsed.valid {
+        let reason = parsed
+            .reason
+            .clone()
+            .unwrap_or_else(|| "invalid_or_expired".to_string());
+        let upgrade = parsed
+            .upgrade_url
+            .clone()
+            .unwrap_or_else(|| format!("{api_url}/dashboard"));
+        return Err(VerifyError::Rejected(format!(
+            "License inactive ({reason}). Upgrade or manage your plan at {upgrade}"
+        )));
+    }
+
+    Ok(parsed)
+}
+
+async fn ensure_valid_license(api_url: &str) -> Result<LicenseFile, String> {
+    let Some(mut cached) = load_license_file() else {
+        return Err(format!(
+            "Not authenticated. Run `figmalocalmcp.exe login` (or sign up at {api_url}) to start your 7-day free trial."
+        ));
+    };
+
+    let now = now_secs();
+    if now.saturating_sub(cached.last_verified_secs) < CACHE_TTL_SECS {
+        return Ok(cached);
+    }
+
+    match verify_with_server(api_url, &cached.license_key).await {
+        Ok(res) => {
+            cached.plan = res.plan.unwrap_or(cached.plan);
+            cached.expires_at = res.expires_at;
+            cached.last_verified_secs = now;
+            let _ = save_license_file(&cached);
+            Ok(cached)
+        }
+        Err(VerifyError::Rejected(msg)) => Err(msg),
+        Err(VerifyError::Transient(err)) => {
+            if now.saturating_sub(cached.last_verified_secs) < OFFLINE_GRACE_SECS {
+                Ok(cached)
+            } else {
+                Err(format!(
+                    "Unable to verify license ({err}). Connect to the internet and run `figmalocalmcp.exe status`."
+                ))
+            }
+        }
+    }
+}
+
+fn open_browser(url: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", url])
+            .spawn();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("open").arg(url).spawn();
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
+}
+
+async fn cmd_auth(api_url: &str, key: &str) {
+    let key = key.trim();
+    if !key.starts_with("flm_") {
+        eprintln!(
+            "  {} Invalid key format (expected flm_...).",
+            "✖".bright_red()
+        );
+        return;
+    }
+
+    match verify_with_server(api_url, key).await {
+        Ok(res) => {
+            let plan = res.plan.unwrap_or_else(|| "trial".to_string());
+            let file = LicenseFile {
+                license_key: key.to_string(),
+                plan: plan.clone(),
+                expires_at: res.expires_at,
+                last_verified_secs: now_secs(),
+            };
+            match save_license_file(&file) {
+                Ok(()) => println!(
+                    "\n  {} Authenticated! Plan: {}\n",
+                    "●".bright_green(),
+                    plan.bright_cyan().bold()
+                ),
+                Err(err) => eprintln!("  {} {err}", "✖".bright_red()),
+            }
+        }
+        Err(VerifyError::Rejected(msg)) | Err(VerifyError::Transient(msg)) => {
+            eprintln!("\n  {} {msg}\n", "✖".bright_red());
+        }
+    }
+}
+
+async fn cmd_login(api_url: &str) {
+    let Ok(listener) = tokio::net::TcpListener::bind("127.0.0.1:0").await else {
+        eprintln!("  {} Failed to bind local callback listener.", "✖".bright_red());
+        return;
+    };
+    let Ok(local_addr) = listener.local_addr() else {
+        return;
+    };
+    let port = local_addr.port();
+    let login_url = format!("{api_url}/cli-auth?port={port}");
+
+    print_banner(3055);
+    println!(
+        "  {} Opening browser to authenticate...",
+        "→".bright_cyan()
+    );
+    println!("  {}\n", login_url.bright_black());
+    open_browser(&login_url);
+
+    let result = timeout(Duration::from_secs(180), async {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                continue;
+            };
+            let mut buf = [0u8; 4096];
+            let Ok(n) = stream.read(&mut buf).await else {
+                continue;
+            };
+            let req = String::from_utf8_lossy(&buf[..n]);
+            let first_line = req.lines().next().unwrap_or("");
+            if let Some(path) = first_line.split_whitespace().nth(1) {
+                if let Some(query) = path.split('?').nth(1) {
+                    for pair in query.split('&') {
+                        if let Some(val) = pair.strip_prefix("key=") {
+                            let decoded = val.replace("%20", " ");
+                            let html = "<!doctype html><html><body style='font-family:system-ui;padding:40px;text-align:center'><h2>Authorized!</h2><p>You can close this tab and return to Figma Local MCP.</p></body></html>";
+                            let resp = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                html.len(),
+                                html
+                            );
+                            let _ = stream.write_all(resp.as_bytes()).await;
+                            return Some(decoded);
+                        }
+                    }
+                }
+            }
+            let _ = stream
+                .write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n")
+                .await;
+        }
+    })
+    .await;
+
+    match result {
+        Ok(Some(key)) => cmd_auth(api_url, &key).await,
+        _ => eprintln!(
+            "  {} Login timed out. You can also run `figmalocalmcp.exe auth <KEY>`.\n",
+            "✖".bright_red()
+        ),
+    }
+}
+
+fn cmd_logout() {
+    let path = license_file_path();
+    if path.exists() {
+        let _ = std::fs::remove_file(&path);
+    }
+    println!("\n  {} Logged out. Local license removed.\n", "●".bright_yellow());
 }
 
 fn cors_headers() -> HeaderMap {
@@ -334,7 +602,14 @@ fn tools_list_value() -> Value {
     })
 }
 
-async fn handle_tool_call(state: &BridgeState, name: &str, args: &Value) -> Result<Value, String> {
+async fn handle_tool_call(
+    state: &BridgeState,
+    api_url: &str,
+    name: &str,
+    args: &Value,
+) -> Result<Value, String> {
+    ensure_valid_license(api_url).await?;
+
     match name {
         "ping_figma" => {
             let connected = state.is_connected().await;
@@ -473,12 +748,11 @@ async fn handle_tool_call(state: &BridgeState, name: &str, args: &Value) -> Resu
     }
 }
 
-async fn handle_rpc_request(state: &BridgeState, req: Value) -> Option<Value> {
+async fn handle_rpc_request(state: &BridgeState, api_url: &str, req: Value) -> Option<Value> {
     let id = req.get("id").cloned();
     let method = req.get("method").and_then(|v| v.as_str())?;
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
 
-    // Notifications (no id) do not receive a JSON-RPC response.
     let id = id?;
 
     let response = match method {
@@ -496,7 +770,7 @@ async fn handle_rpc_request(state: &BridgeState, req: Value) -> Option<Value> {
                         "tools": {}
                     },
                     "serverInfo": {
-                        "name": "figma-local",
+                        "name": "figmalocalmcp",
                         "version": "0.1.0"
                     }
                 }
@@ -515,7 +789,7 @@ async fn handle_rpc_request(state: &BridgeState, req: Value) -> Option<Value> {
         "tools/call" => {
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
             let tool_args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-            match handle_tool_call(state, tool_name, &tool_args).await {
+            match handle_tool_call(state, api_url, tool_name, &tool_args).await {
                 Ok(result) => json!({
                     "jsonrpc": "2.0",
                     "id": id,
@@ -575,7 +849,7 @@ fn print_banner(port: u16) {
 fn print_mcp_config() {
     let exe_path = std::env::current_exe()
         .map(|p| p.display().to_string().replace('\\', "/"))
-        .unwrap_or_else(|_| "C:/path/to/figma-local-mcp.exe".to_string());
+        .unwrap_or_else(|_| "C:/path/to/figmalocalmcp.exe".to_string());
 
     println!();
     println!("  {}", "MCP Client Config:".bold().bright_white());
@@ -598,41 +872,45 @@ fn print_help(port: u16) {
     println!();
     println!("  {}", "Usage:".bold().bright_white());
     println!(
-        "    {}            {}",
-        "figma-local-mcp".bright_cyan(),
+        "    {}              {}",
+        "figmalocalmcp".bright_cyan(),
         "Run interactive CLI (or stdio when piped)".bright_black()
     );
     println!(
-        "    {}     {}",
-        "figma-local-mcp status".bright_cyan(),
+        "    {}        {}",
+        "figmalocalmcp login".bright_cyan(),
+        "Authenticate in browser (starts 7-day trial)".bright_black()
+    );
+    println!(
+        "    {}   {}",
+        "figmalocalmcp auth <KEY>".bright_cyan(),
+        "Save a license key directly".bright_black()
+    );
+    println!(
+        "    {}       {}",
+        "figmalocalmcp logout".bright_cyan(),
+        "Remove saved license".bright_black()
+    );
+    println!(
+        "    {}       {}",
+        "figmalocalmcp status".bright_cyan(),
         "Check if the bridge is running on localhost".bright_black()
     );
     println!(
-        "    {}    {}",
-        "figma-local-mcp extract".bright_cyan(),
+        "    {}      {}",
+        "figmalocalmcp extract".bright_cyan(),
         "Extract Figma plugin files next to the .exe".bright_black()
     );
     println!(
-        "    {}    {}",
-        "figma-local-mcp --stdio".bright_cyan(),
+        "    {}      {}",
+        "figmalocalmcp --stdio".bright_cyan(),
         "Force MCP stdio mode".bright_black()
     );
     println!(
-        "    {}  {}",
-        "figma-local-mcp --version".bright_cyan(),
+        "    {}    {}",
+        "figmalocalmcp --version".bright_cyan(),
         "Show version".bright_black()
     );
-    println!();
-    println!("  {}", "Tools:".bold().bright_white());
-    for (name, desc) in [
-        ("ping_figma", "Check Figma Desktop plugin connection"),
-        ("get_selection", "Read selected node(s) in Figma"),
-        ("get_node", "Read a specific node by ID"),
-        ("export_node", "Export a node as SVG or PNG"),
-        ("get_variables_and_styles", "Read local variables & styles"),
-    ] {
-        println!("    {}  {}", format!("{name:<26}").bright_green(), desc.bright_black());
-    }
     println!();
 }
 
@@ -659,7 +937,7 @@ fn extract_plugin() -> Result<String, String> {
     let base_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
+        .unwrap_or_else(|| PathBuf::from("."));
 
     let plugin_dir = base_dir.join("plugin");
     std::fs::create_dir_all(&plugin_dir)
@@ -695,9 +973,28 @@ fn print_plugin_path() {
     }
 }
 
-async fn run_interactive(port: u16, state: Arc<BridgeState>, app: Router) {
+async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, app: Router) {
     print_banner(port);
     print_plugin_path();
+
+    match ensure_valid_license(api_url).await {
+        Ok(lic) => {
+            println!(
+                "  {}  {} {}",
+                "License    ".bright_black(),
+                "● Active".bright_green().bold(),
+                format!("({})", lic.plan).bright_black()
+            );
+        }
+        Err(err) => {
+            println!(
+                "  {}  {} {}",
+                "License    ".bright_black(),
+                "○ Not active".bright_yellow().bold(),
+                format!("— {err}").bright_black()
+            );
+        }
+    }
 
     if check_existing_bridge(port).await {
         println!(
@@ -707,10 +1004,7 @@ async fn run_interactive(port: u16, state: Arc<BridgeState>, app: Router) {
             "(bridge already running)".bright_black()
         );
         print_mcp_config();
-        println!(
-            "  {}",
-            "Press Enter to exit...".bright_black()
-        );
+        println!("  {}", "Press Enter to exit...".bright_black());
         let mut line = String::new();
         let _ = BufReader::new(tokio::io::stdin()).read_line(&mut line).await;
         return;
@@ -793,14 +1087,31 @@ async fn main() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(3055);
+    let api_url = api_base_url();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--version" || a == "-v") {
-        println!("figma-local-mcp 0.1.0");
+        println!("figmalocalmcp 0.1.0");
         return;
     }
     if args.iter().any(|a| a == "--help" || a == "-h") {
         print_help(port);
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("login") {
+        cmd_login(&api_url).await;
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("auth") {
+        if let Some(key) = args.get(1) {
+            cmd_auth(&api_url, key).await;
+        } else {
+            eprintln!("Usage: figmalocalmcp auth <LICENSE_KEY>");
+        }
+        return;
+    }
+    if args.first().map(|s| s.as_str()) == Some("logout") {
+        cmd_logout();
         return;
     }
     if args.iter().any(|a| a == "extract") {
@@ -839,26 +1150,26 @@ async fn main() {
         .with_state(Arc::clone(&state));
 
     if !force_stdio && std::io::stdin().is_terminal() {
-        run_interactive(port, state, app).await;
+        run_interactive(port, &api_url, state, app).await;
         return;
     }
 
     let addr = format!("127.0.0.1:{port}");
     match tokio::net::TcpListener::bind(&addr).await {
         Ok(listener) => {
-            eprintln!("[figma-local-mcp] HTTP bridge listening on http://localhost:{port}");
+            eprintln!("[figmalocalmcp] HTTP bridge listening on http://localhost:{port}");
             tokio::spawn(async move {
                 if let Err(err) = axum::serve(listener, app).await {
-                    eprintln!("[figma-local-mcp] HTTP bridge error: {err}");
+                    eprintln!("[figmalocalmcp] HTTP bridge error: {err}");
                 }
             });
         }
         Err(err) => {
-            eprintln!("[figma-local-mcp] Failed to bind http://{addr}: {err}");
+            eprintln!("[figmalocalmcp] Failed to bind http://{addr}: {err}");
         }
     }
 
-    eprintln!("[figma-local-mcp] MCP server running on stdio");
+    eprintln!("[figmalocalmcp] MCP server running on stdio");
 
     let stdin = tokio::io::stdin();
     let mut lines = BufReader::new(stdin).lines();
@@ -874,7 +1185,7 @@ async fn main() {
             continue;
         };
 
-        if let Some(resp) = handle_rpc_request(&state, req).await {
+        if let Some(resp) = handle_rpc_request(&state, &api_url, req).await {
             if let Ok(mut out) = serde_json::to_string(&resp) {
                 out.push('\n');
                 if stdout.write_all(out.as_bytes()).await.is_err() {
@@ -885,5 +1196,5 @@ async fn main() {
         }
     }
 
-    eprintln!("[figma-local-mcp] Shutting down (stdin closed)...");
+    eprintln!("[figmalocalmcp] Shutting down (stdin closed)...");
 }

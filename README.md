@@ -1,10 +1,10 @@
-# Figma Local MCP
+# Figma Local MCP (`figmalocalmcp`)
 
 A fast, standalone [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server and Figma Desktop plugin bridge written in Rust. It lets AI coding assistants (such as Antigravity, Claude Desktop, Cursor, or any stdio MCP client) read your live Figma selection, inspect nodes, export SVG/PNG assets, and read local variables and styles—without needing Figma's cloud REST API or personal access tokens.
 
 ## How It Works
 
-1. Your MCP client launches `figma-local-mcp.exe` over **stdio**.
+1. Your MCP client launches `figmalocalmcp.exe` over **stdio**.
 2. The server starts a local HTTP bridge on `http://localhost:3055`.
 3. The **Figma Local MCP** plugin running inside **Figma Desktop** long-polls `http://localhost:3055` and executes read/export commands against your open Figma document.
 
@@ -12,11 +12,19 @@ A fast, standalone [Model Context Protocol (MCP)](https://modelcontextprotocol.i
 
 ## Quick Setup (Windows `.exe`)
 
-### 1. Download `figma-local-mcp.exe`
-Download `figma-local-mcp.exe` from **GitHub Releases** (or the **Actions** tab workflow artifact).
+### 1. Download & authenticate `figmalocalmcp.exe`
+Download `figmalocalmcp.exe` from **GitHub Releases** (or from your dashboard at `https://figmalocalmcp.vercel.app`).
+
+Run browser login once (includes a 7-day free trial):
+
+```bash
+figmalocalmcp.exe login
+```
+
+*(Or paste your license key directly: `figmalocalmcp.exe auth <YOUR_KEY>`.)*
 
 ### 2. Extract the Figma plugin & get your MCP config
-Double-click `figma-local-mcp.exe` (if Windows SmartScreen prompts, click **More info → Run anyway**).
+Double-click `figmalocalmcp.exe` (if Windows SmartScreen prompts, click **More info → Run anyway**).
 
 It automatically:
 - Extracts `plugin/manifest.json`, `plugin/code.js`, and `plugin/ui.html` next to the `.exe`.
@@ -31,13 +39,13 @@ Add `figma-local` to your MCP client configuration (e.g., Antigravity, Claude De
 {
   "mcpServers": {
     "figma-local": {
-      "command": "C:/path/to/figma-local-mcp.exe"
+      "command": "C:/path/to/figmalocalmcp.exe"
     }
   }
 }
 ```
 
-Restart or reload your MCP client so it starts `figma-local-mcp.exe`.
+Restart or reload your MCP client so it starts `figmalocalmcp.exe`.
 
 ### 4. Import & run the plugin in Figma Desktop
 1. Open **Figma Desktop** and open any design file.
@@ -61,6 +69,6 @@ Restart or reload your MCP client so it starts `figma-local-mcp.exe`.
 
 ## Troubleshooting
 
-- **Plugin says "Disconnected":** Make sure your MCP client has started `figma-local-mcp.exe`, then click **Connect** in the plugin window.
+- **Plugin says "Disconnected":** Make sure your MCP client has started `figmalocalmcp.exe`, then click **Connect** in the plugin window.
 - **"Figma Desktop plugin is not connected":** Ensure the **Figma Local MCP** plugin window is open in Figma Desktop and shows **Connected**.
-- **Check bridge status:** Run `figma-local-mcp.exe status` in a terminal to see if `:3055` is online.
+- **Check bridge status:** Run `figmalocalmcp.exe status` in a terminal to see if `:3055` is online.
