@@ -60,7 +60,7 @@ function startHttpBridge() {
         const url = req.url ?? "/";
         if (req.method === "GET" && url === "/health") {
             lastSeenAt = Date.now();
-            sendJson(res, 200, { ok: true });
+            sendJson(res, 200, { ok: true, runtime: "node" });
             return;
         }
         if (req.method === "GET" && url === "/poll") {
@@ -159,6 +159,7 @@ server.tool("ping_figma", "Check whether the Figma Desktop local bridge plugin i
                 text: JSON.stringify({
                     connected: isPluginConnected(),
                     bridgeUrl: `http://localhost:${PORT}`,
+                    runtime: "node",
                 }, null, 2),
             },
         ],

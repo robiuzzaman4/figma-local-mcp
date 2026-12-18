@@ -148,7 +148,7 @@ fn json_with_cors(status: StatusCode, body: Value) -> Response {
 
 async fn handle_health(State(state): State<Arc<BridgeState>>) -> Response {
     state.touch().await;
-    json_with_cors(StatusCode::OK, json!({ "ok": true }))
+    json_with_cors(StatusCode::OK, json!({ "ok": true, "runtime": "rust" }))
 }
 
 struct PollerGuard(Arc<BridgeState>);
@@ -328,6 +328,7 @@ async fn handle_tool_call(state: &BridgeState, name: &str, args: &Value) -> Resu
             let payload = json!({
                 "connected": connected,
                 "bridgeUrl": format!("http://localhost:{}", state.port),
+                "runtime": "rust",
             });
             Ok(json!({
                 "content": [{

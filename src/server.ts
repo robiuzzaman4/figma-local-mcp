@@ -82,7 +82,7 @@ function startHttpBridge() {
 
     if (req.method === "GET" && url === "/health") {
       lastSeenAt = Date.now();
-      sendJson(res, 200, { ok: true });
+      sendJson(res, 200, { ok: true, runtime: "node" });
       return;
     }
 
@@ -216,6 +216,7 @@ server.tool(
             {
               connected: isPluginConnected(),
               bridgeUrl: `http://localhost:${PORT}`,
+              runtime: "node",
             },
             null,
             2,
