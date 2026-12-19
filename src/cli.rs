@@ -94,7 +94,7 @@ pub fn print_help(port: u16) {
     println!(
         "    {}      {}",
         "figmcp extract".bright_cyan(),
-        "Extract Figma plugin files next to the .exe".bright_black()
+        "Extract Figma plugin files to ~/.figmalocalmcp/plugin".bright_black()
     );
     println!(
         "    {}      {}",
@@ -110,12 +110,7 @@ pub fn print_help(port: u16) {
 }
 
 fn extract_plugin() -> Result<String, String> {
-    let base_dir = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(|| PathBuf::from("."));
-
-    let plugin_dir = base_dir.join("plugin");
+    let plugin_dir = crate::license::config_dir().join("plugin");
     std::fs::create_dir_all(&plugin_dir)
         .map_err(|e| format!("Failed to create {}: {e}", plugin_dir.display()))?;
 

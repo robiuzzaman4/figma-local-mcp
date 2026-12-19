@@ -56,12 +56,16 @@ pub fn api_base_url() -> String {
         .to_string()
 }
 
-fn license_file_path() -> PathBuf {
+pub fn config_dir() -> PathBuf {
     let home = std::env::var("USERPROFILE")
         .or_else(|_| std::env::var("HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
-    home.join(".figmalocalmcp").join("license.json")
+    home.join(".figmalocalmcp")
+}
+
+fn license_file_path() -> PathBuf {
+    config_dir().join("license.json")
 }
 
 fn load_license_file() -> Option<LicenseFile> {
