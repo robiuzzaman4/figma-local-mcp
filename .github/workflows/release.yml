@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -65,9 +65,26 @@ jobs:
             target/x86_64-apple-darwin/release/figmcp \
             -output figmcp-macos
 
-      - name: Upload release asset to figmcp-releases
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release to figmcp-releases
         uses: softprops/action-gh-release@v2
         with:
           repository: robiuzzaman4/figmcp-releases
+          tag_name: ${{ github.ref_name }}
           token: ${{ secrets.RELEASE_REPO_TOKEN }}
-          files: ${{ matrix.artifact }}
+          files: dist/*
