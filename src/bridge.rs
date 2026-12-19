@@ -77,7 +77,7 @@ impl BridgeState {
     pub async fn call_figma(&self, command: &str, params: Value) -> Result<Value, String> {
         if !self.is_connected().await {
             return Err(
-                "Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > Figma Local MCP."
+                "Figma Desktop plugin is not connected. Open Figma Desktop and run Plugins > Development > FigMCP."
                     .to_string(),
             );
         }

@@ -210,7 +210,7 @@ pub async fn run_interactive(port: u16, api_url: &str, state: Arc<BridgeState>, 
             );
             print_mcp_config();
             println!(
-                "  {} Open Figma Desktop → Plugins > Development > Figma Local MCP",
+                "  {} Open Figma Desktop → Plugins > Development > FigMCP",
                 "Tip:".bright_yellow().bold()
             );
             println!(

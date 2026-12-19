@@ -1,6 +1,6 @@
 {
-  "name": "Figma Local MCP",
-  "id": "figma-local-mcp",
+  "name": "FigMCP",
+  "id": "figmcp",
   "api": "1.0.0",
   "main": "code.js",
   "ui": "ui.html",
