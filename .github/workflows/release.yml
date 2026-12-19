@@ -64,6 +64,7 @@ jobs:
             target/aarch64-apple-darwin/release/figmcp \
             target/x86_64-apple-darwin/release/figmcp \
             -output figmcp-macos
+          codesign -s - --force figmcp-macos
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
